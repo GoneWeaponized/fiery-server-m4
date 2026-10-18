@@ -1,6 +1,6 @@
-#include "../lib/RTree.h"
-
 #include "FE_core.hpp"
+#include "../lib/RTree.h"
+#include "FE_entities.hpp"
 #include <cmath>
 #include <iostream>
 #include <unordered_map>
@@ -8,30 +8,38 @@
 constexpr int MAX_NODES = 16;
 
 RTree<structureItem*, double, 2, double, MAX_NODES> structuresTree;
-
-int count = 0;
+RTree<player*, double, 2> playerTree;
 
 void FE::core::addMsl(warhead_type warhead, float payloadSize, float mslSpeed,
-    motus::GenericGeoObject mslObj)
+    motus::GenericGeoObject mslObj, std::string own)
 {
-    missileItem* missile = new missileItem(warhead, payloadSize, mslSpeed, mslObj);
+    missileItem* missile = new missileItem(own, warhead, payloadSize, mslSpeed, mslObj);
     missileMap.insert({ missile->missileObject.id, missile });
 }
 
-void FE::core::insertStructure(double a, double b, double c, double d, float hp,
-    std::string id, std::string own)
+void FE::core::insertStructure(double a, double b, float hp,
+    std::string id, std::string own, int type)
 {
     structureItem* newStr = new structureItem;
     newStr->min[0] = a;
-    newStr->max[0] = b;
-    newStr->min[1] = c;
-    newStr->max[1] = d;
+    newStr->max[0] = a;
+    newStr->min[1] = b;
+    newStr->max[1] = b;
     newStr->HP = hp;
-    newStr->owner = own;
+    newStr->ownerId = own;
     newStr->subId = id;
+    newStr->structure = structure_type(type);
     structuresTree.Insert(newStr->min, newStr->max, newStr);
     mapStructures.insert({ id, newStr });
-    std::cout << "Entry made. SubId:" << newStr->subId << std::endl;
+}
+
+void FE::core::addPlayer(std::string ID, motus::Position Position)
+{
+    player* newPlayer = new player(ID, Position);
+    playerMap.insert({ ID, newPlayer });
+    double* min = new double_t[2] { Position.lat, Position.lat };
+    double* max = new double_t[2] { Position.lon, Position.lon };
+    playerTree.Insert(min, max, newPlayer);
 }
 
 bool FE::core::searchAndGo(structureItem* val) { return true; }
@@ -92,6 +100,70 @@ bool FE::core::isWithinBB(motus::Position pos, float distance)
         });
 
     return found;
+}
+
+structureItem* FE::core::getStructureAt(motus::Position pos, double distance)
+{
+    double latRadius = (distance / R) * RAD_TO_DEG;
+    double cosLat = std::cos(pos.lat / RAD_TO_DEG);
+    double lonRadius = latRadius / std::max(std::abs(cosLat), 1e-6);
+
+    double min[2] = {
+        pos.lat - latRadius,
+        pos.lon - lonRadius
+    };
+
+    double max[2] = {
+        pos.lat + latRadius,
+        pos.lon + lonRadius
+    };
+
+    structureItem* foundStructure;
+
+    structuresTree.Search(
+        min, max,
+        [&foundStructure, pos, distance](structureItem* val) -> bool {
+            double actualDistance = motus::GeoOp::distance(
+                pos.lat, pos.lon,
+                val->min[0], val->min[1]);
+            if (actualDistance < distance) {
+                foundStructure = val;
+                return false;
+            }
+            return true;
+        });
+    return foundStructure;
+}
+std::vector<structureItem*> FE::core::getAllStructuresAt(motus::Position pos, double distance)
+{
+    std::vector<structureItem*> foundStructures;
+    double latRadius = (distance / R) * RAD_TO_DEG;
+    double cosLat = std::cos(pos.lat / RAD_TO_DEG);
+    double lonRadius = latRadius / std::max(std::abs(cosLat), 1e-6);
+
+    double min[2] = {
+        pos.lat - latRadius,
+        pos.lon - lonRadius
+    };
+
+    double max[2] = {
+        pos.lat + latRadius,
+        pos.lon + lonRadius
+    };
+
+    structuresTree.Search(
+        min, max,
+        [&foundStructures, pos, distance](structureItem* val) -> bool {
+            double actualDistance = motus::GeoOp::distance(
+                pos.lat, pos.lon,
+                val->min[0], val->min[1]);
+            if (actualDistance < distance) {
+                foundStructures.push_back(val);
+                return false;
+            }
+            return true;
+        });
+    return foundStructures;
 }
 
 float FE::core::dmgVal(warhead_type wh, float distance, float payloadSize)
@@ -166,8 +238,6 @@ void FE::core::damageEvent(
                 msl.payload);
 
             val->HP = std::max(0.0f, val->HP - damage);
-
-            ++count;
 
             std::cout << "STRUCTURE HIT: " << val->subId
                       << "\nDamage: " << damage

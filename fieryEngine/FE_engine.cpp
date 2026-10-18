@@ -35,7 +35,7 @@ std::string generate_random_string(std::size_t length)
 }
 
 void FE::engine::addMissile(std::string subId, double pos[], double dest[],
-    float speed, short payload, short warhead)
+    float speed, short payload, short warhead, std::string own)
 {
     GObj* newObj = new GObj;
     newObj->startPosition.lat = pos[0];
@@ -52,7 +52,7 @@ void FE::engine::addMissile(std::string subId, double pos[], double dest[],
         std::lock_guard<std::mutex> lock(geoObjMutex);
 
         FE::core::addMsl(
-            static_cast<warhead_type>(warhead), 500, newObj->speed, *newObj);
+            static_cast<warhead_type>(warhead), 500, newObj->speed, *newObj, own);
     }
 }
 
@@ -60,10 +60,7 @@ void FE::engine::removeFromMap(std::string key)
 {
     {
         std::lock_guard<std::mutex> lock(geoObjMutex);
-        // delete movingMissile.at(key); I used to store them missiles here but
-        // chagned ti missileMap
-        delete missileMap.at(key); // good boys clean the mess they made. But heck i
-                                   // make more mess when doing so
+        delete missileMap.at(key);
         missileMap.erase(key);
     }
 }

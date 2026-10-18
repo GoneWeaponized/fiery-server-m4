@@ -71,8 +71,9 @@ Napi::Boolean addMissile(const Napi::CallbackInfo& inf) // bro, it takes String:
     double d[2] = { darr[0], darr[1] };
     Napi::Number warhead = inf[4].As<Napi::Number>();
     Napi::Number payload = inf[5].As<Napi::Number>();
+    Napi::String own = inf[6].As<Napi::String>();
     try {
-        FE::engine::addMissile(id, p, d, spd, (int)payload, (int)warhead);
+        FE::engine::addMissile(id, p, d, spd, (int)payload, (int)warhead, own);
     } catch (std::exception& e) {
         std::cerr << e.what();
         return Napi::Boolean::New(env, false);
@@ -101,16 +102,15 @@ Napi::Boolean getDistanceFromStructure(const Napi::CallbackInfo& info) // takes 
 Napi::Boolean addStuctureCpp(const Napi::CallbackInfo& inf)
 {
     Napi::Env env = inf.Env();
-    // letting arg 0 = subid, 1 = owner, 2 = hp, 3,4 = lat and 5,6 = long
+    // letting arg 0 = subid, 1 = owner, 2 = hp, 3 = lat, 4 = long, 5 = type
     Napi::String id = inf[0].As<Napi::String>();
     Napi::String own = inf[1].As<Napi::String>();
     Napi::Number hp = inf[2].As<Napi::Number>();
     Napi::Number a = inf[3].As<Napi::Number>();
     Napi::Number b = inf[4].As<Napi::Number>();
-    Napi::Number c = inf[5].As<Napi::Number>();
-    Napi::Number d = inf[6].As<Napi::Number>();
+    Napi::Number type = inf[5].As<Napi::Number>();
     try {
-        FE::core::insertStructure(a, b, c, d, hp, id, own);
+        FE::core::insertStructure(a, b, hp, id, own, type);
     } catch (int e) {
         return Napi::Boolean::New(env, false);
     }
