@@ -1,29 +1,38 @@
 #include "FE_core.hpp"
-#include "../lib/RTree.h"
 #include "FE_entities.hpp"
+#include "FE_structures.hpp"
+#include "entities/FE_missile.hpp"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <memory>
 #include <unordered_map>
 
-constexpr int MAX_NODES = 16;
-
-RTree<structureItem*, double, 2, double, MAX_NODES> structuresTree;
+using SamTree = RTree<structureItem*, double, 2, double, MAX_NODES>;
+// Secondary index containing only SAMs owned by each player.
+std::unordered_map<std::string, std::unique_ptr<SamTree>> samTreesByOwner;
 RTree<player*, double, 2> playerTree;
-
-void FE::core::addMsl(warhead_type warhead, float payloadSize, float mslSpeed,
-    motus::GenericGeoObject mslObj, std::string own)
-{
-    missileItem* missile = new missileItem(own, warhead, payloadSize, mslSpeed, mslObj);
-    missileMap.insert({ missile->missileObject.id, missile });
-}
+RTree<missileEntity*, double, 2> missileTree;
 
 void FE::core::insertStructure(double a, double b, float hp,
     std::string id, std::string own, int type)
 {
-    structureItem* newStr = new structureItem;
-    newStr->min[0] = a;
+    structureItem* newStr = nullptr;
+
+    switch (type) {
+    case SAM_SITE:
+        newStr = new SAM_site;
+        break;
+    case MISSILE_SITE:
+        newStr = new missile_site;
+        break;
+    default:
+        newStr = new structureItem;
+        break;
+    }
+    newStr->min[0] = a; // lat
     newStr->max[0] = a;
-    newStr->min[1] = b;
+    newStr->min[1] = b; // lon
     newStr->max[1] = b;
     newStr->HP = hp;
     newStr->ownerId = own;
@@ -31,12 +40,19 @@ void FE::core::insertStructure(double a, double b, float hp,
     newStr->structure = structure_type(type);
     structuresTree.Insert(newStr->min, newStr->max, newStr);
     mapStructures.insert({ id, newStr });
+    if (newStr->structure == SAM_SITE) {
+        auto& ownerTree = samTreesByOwner[own];
+        if (!ownerTree) {
+            ownerTree = std::make_unique<SamTree>();
+        }
+        ownerTree->Insert(newStr->min, newStr->max, newStr);
+    }
 }
 
 void FE::core::addPlayer(std::string ID, motus::Position Position)
 {
     player* newPlayer = new player(ID, Position);
-    playerMap.insert({ ID, newPlayer });
+    playerMap[ID] = newPlayer;
     double* min = new double_t[2] { Position.lat, Position.lat };
     double* max = new double_t[2] { Position.lon, Position.lon };
     playerTree.Insert(min, max, newPlayer);
@@ -66,6 +82,32 @@ bool FE::core::isWithinBB(motus::Position pos)
         return true;
     }
     return false;
+}
+missileEntity* FE::core::isMissileWithinBB(motus::Position pos, double distance)
+{
+    double latRadius = (distance / R) * RAD_TO_DEG;
+    double cosLat = std::cos(pos.lat / RAD_TO_DEG);
+    double lonRadius = latRadius / std::max(std::abs(cosLat), 1e-6);
+
+    double min[2] = {
+        pos.lat - latRadius,
+        pos.lon - lonRadius
+    };
+
+    double max[2] = {
+        pos.lat + latRadius,
+        pos.lon + lonRadius
+    };
+    missileEntity* foundMissile;
+
+    missileTree.Search(min, max, [&pos, &foundMissile, distance](missileEntity* msl) -> bool {
+        double actualDistance = R * GEO.angularDistanceTo(pos, msl->mslObj->position);
+        if (actualDistance <= distance) {
+            foundMissile = msl;
+        }
+        return true;
+    });
+    return foundMissile;
 }
 bool FE::core::isWithinBB(motus::Position pos, float distance)
 {
@@ -134,9 +176,9 @@ structureItem* FE::core::getStructureAt(motus::Position pos, double distance)
         });
     return foundStructure;
 }
-std::vector<structureItem*> FE::core::getAllStructuresAt(motus::Position pos, double distance)
+std::vector<std::string> FE::core::getAllStructuresAt(motus::Position pos, double distance)
 {
-    std::vector<structureItem*> foundStructures;
+    std::vector<std::string> foundStructures;
     double latRadius = (distance / R) * RAD_TO_DEG;
     double cosLat = std::cos(pos.lat / RAD_TO_DEG);
     double lonRadius = latRadius / std::max(std::abs(cosLat), 1e-6);
@@ -157,32 +199,81 @@ std::vector<structureItem*> FE::core::getAllStructuresAt(motus::Position pos, do
             double actualDistance = motus::GeoOp::distance(
                 pos.lat, pos.lon,
                 val->min[0], val->min[1]);
-            if (actualDistance < distance) {
-                foundStructures.push_back(val);
-                return false;
+            if (actualDistance <= distance) {
+                foundStructures.push_back(val->subId);
             }
             return true;
         });
     return foundStructures;
 }
 
+std::vector<structureItem*> FE::core::getNearestSAMs(
+    motus::Position pos, const std::string& ownerId, double maxDistance)
+{
+    std::vector<structureItem*> result;
+    auto ownerTree = samTreesByOwner.find(ownerId);
+    if (ownerTree == samTreesByOwner.end()) {
+        return result;
+    }
+
+    // Query only this owner's SAM tree. The owner's nearest SAM may be on
+    // another continent; no latitude/longitude window is used.
+    const double point[2] = { pos.lat, pos.lon };
+    ownerTree->second->NNSearch(point, point,
+        [&result, pos, maxDistance](structureItem* candidate, double) {
+            const double distance = motus::GeoOp::distance(
+                pos.lat, pos.lon, candidate->min[0], candidate->min[1]);
+            if (maxDistance < 0.0 || distance <= maxDistance) {
+                result.push_back(candidate);
+            }
+            // Keep searching: RTree's priority is coordinate-box distance,
+            // while the exact distance check is spherical, especially near
+            // the poles or the longitude wraparound.
+            return true;
+        });
+    return result;
+}
+
+bool FE::core::tryNearestSAMs(
+    motus::Position pos, const std::string& ownerId,
+    const std::function<bool(structureItem*)>& trySAM)
+{
+    auto ownerTree = samTreesByOwner.find(ownerId);
+    if (ownerTree == samTreesByOwner.end()) {
+        return false;
+    }
+
+    const double point[2] = { pos.lat, pos.lon };
+    bool intercepted = false;
+    ownerTree->second->NNSearch(point, point,
+        [&intercepted, &trySAM](structureItem* candidate, double) {
+            if (trySAM(candidate)) {
+                intercepted = true;
+                return false;
+            }
+            return true;
+        });
+    return intercepted;
+}
+
 float FE::core::dmgVal(warhead_type wh, float distance, float payloadSize)
 {
-    switch ((warhead_type)wh) {
+    switch (int(wh)) {
     case HIGH_EXPLOSIVE:
-        return ((payloadSize * 2) / distance) * distance;
+        return payloadSize;
     case HEAT:
         return ((payloadSize * 0.8) / distance) * 0.4;
     default:
-        return 1.0;
+        return 1000.0;
     }
 }
 
 void FE::core::damageEvent(
     motus::Position pos,
-    float blastRadiusMeters,
-    missileItem& msl)
+    short ID)
 {
+
+    float blastRadiusMeters = missileTypes[ID]->blastRaduis;
     if (blastRadiusMeters <= 0.0f) {
         return;
     }
@@ -218,7 +309,7 @@ void FE::core::damageEvent(
     int candidates = structuresTree.Search(
         min,
         max,
-        [&pos, blastRadiusMeters, &msl](structureItem* val) {
+        [&pos, blastRadiusMeters, ID](structureItem* val) {
             double structureLat = (val->min[0] + val->max[0]) / 2.0;
             double structureLon = (val->min[1] + val->max[1]) / 2.0;
             double d = motus::GeoOp::distance(
@@ -233,9 +324,9 @@ void FE::core::damageEvent(
                 return true;
             }
             float damage = FE::core::dmgVal(
-                msl.wh,
+                missileTypes[ID]->warhead,
                 static_cast<float>(d),
-                msl.payload);
+                missileTypes[ID]->payload);
 
             val->HP = std::max(0.0f, val->HP - damage);
 
@@ -243,7 +334,11 @@ void FE::core::damageEvent(
                       << "\nDamage: " << damage
                       << "\nRemaining HP: " << val->HP
                       << '\n';
-
+            if (val->HP <= 0) {
+                structuresTree.Remove(val);
+                delete mapStructures.at(val->subId);
+                mapStructures.erase(val->subId);
+            }
             return true;
         });
 

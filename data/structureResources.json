@@ -1,0 +1,29 @@
+[
+  {
+    "belongsTo": "3b250e42cfe42ded",
+    "owner": "b00ce322dca73c49",
+    "resources": {
+      "money": 4000,
+      "manpower": 10
+    },
+    "missiles": []
+  },
+  {
+    "belongsTo": "730ec4aeee6ba016",
+    "owner": "a2692d068b1d174a",
+    "resources": {
+      "money": 0,
+      "manpower": 0
+    },
+    "missiles": []
+  },
+  {
+    "belongsTo": "730ec4a76f6ba016",
+    "owner": "a2692d068b1d174a",
+    "resources": {
+      "money": 0,
+      "manpower": 0
+    },
+    "missiles": []
+  }
+]

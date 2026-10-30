@@ -1,0 +1,12 @@
+[
+  {
+    "ID": 0,
+    "name": "CV-180 the debug missile",
+    "range": 5000,
+    "payload": 50,
+    "warhead": 2,
+    "blastRadius": 300,
+    "speed": 3087,
+    "cost": 400
+  }
+]

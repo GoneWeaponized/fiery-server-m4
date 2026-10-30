@@ -3,6 +3,8 @@ const { getPlayersClient, updateOldPlayer, purchaseEvent } = require('./playerHa
 const resourceRequests = require('./client-parser/resourceRequests');
 const playerRequests = require('./client-parser/playerRequests');
 const buildRequest =  require('./client-parser/buildRequest')
+const missileRequests = require('./client-parser/missileRequests');
+const purchaseRequests = require('./client-parser/purchaseRequests');
 const { createPlayer } = require('./registration');
 const construct = require('./buildingHandler');
 //const customizeReq = require('./client-parser/customizeReq');
@@ -37,6 +39,15 @@ module.exports = function (socket, pakket) {
 		case 4: resourceRequests.getPlayerResources(socket, pakket); break;
 
 		case 5: buildRequest.getStructures(socket); break;
+		case 8: missileRequests.launch(socket, pakket); break;
+		case 10: {
+			try {
+				purchaseRequests.purchaseMissiles(socket, pakket);
+			} catch (error) {
+				console.log("Error processing missile purchase.\n", error);
+			}
+			break;
+		}
 
 		//case 10: customizeReq(socket, pakket); break;
 

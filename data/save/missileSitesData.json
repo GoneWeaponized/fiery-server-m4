@@ -1,0 +1,7 @@
+[
+ {
+  "belongsTo": "1234567890abcdef",
+  "slotsMax": 15,
+  "missileID_andCount": [0, 6, 1, 3]
+ }
+]

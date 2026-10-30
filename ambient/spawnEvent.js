@@ -62,28 +62,18 @@ function spawnEvent() {
         `[AMBIENT] Spawned ${event.name} (#${event.instanceId})`
     );
 
+    return event;
+}
+
 setInterval(() => {
-
     const now = Date.now();
-
     for (let i = activeEvents.length - 1; i >= 0; i--) {
-
         if (activeEvents[i].expires <= now) {
-
-            console.log(
-                `[AMBIENT] Event #${activeEvents[i].instanceId} expired.`
-            );
-
-            // Later we'll notify clients.
-
+            console.log(`[AMBIENT] Event #${activeEvents[i].instanceId} expired.`);
             activeEvents.splice(i, 1);
         }
     }
-
 }, 5000);
-
-    return event;
-}
 
 function getActiveEvents() {
     return activeEvents;

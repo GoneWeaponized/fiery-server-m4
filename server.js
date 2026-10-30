@@ -3,6 +3,8 @@ const readline = require('readline');
 const krakey = require("./staff/krakey");  // Krakey is a parser caller
 const playerHandler = require("./staff/playerHandler");
 const buildHandler = require("./staff/buildingHandler");
+const worldSnapshot = require('./staff/worldSnapshot');
+const missileHandler = require('./staff/missileHandler');
 const {spawnEvent} = require('./ambient/spawnEvent'); //Ambient Event Spawning
 const { spawn } = require('child_process');
 const { Buffer } = require('buffer');
@@ -25,6 +27,11 @@ const server = net.createServer(socket =>{
 		while (true) {
 		   if (accumulator.length < 2) {break;}
 		const hLength = accumulator.readUInt16BE(0);
+		if (hLength < 3 || hLength > MAX_LENGTH) {
+			console.log(`Invalid packet length: ${hLength}`);
+			socket.destroy();
+			break;
+		}
 		if (accumulator.length < hLength) {break;}
 		const pakket = accumulator.subarray(0, hLength);
 		accumulator = accumulator.subarray(hLength);
@@ -33,6 +40,9 @@ const server = net.createServer(socket =>{
     });
 
     socket.on("close", ()=>{
+        worldSnapshot.clear(socket);
+        const uuid = playerHandler.mappedClients.get(socket);
+        if (uuid) playerHandler.unregisterSocket(uuid, socket);
         console.log("\nClient Disconnected");
     });
 
@@ -50,6 +60,8 @@ rl.on("line", line => {
         case "quit" : console.log("\n\nClosing the server.");
         buildHandler.saveStructures();
         playerHandler.savePlayers();
+        missileHandler.sync();
+        missileHandler.save();
         console.log("Quitting.");
         process.exit();
         break;

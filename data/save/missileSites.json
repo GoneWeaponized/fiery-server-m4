@@ -1,0 +1,11 @@
+[
+ {
+  "lat": 34.0,
+  "lon": 43.734,
+  "isOnline": true,
+  "bootTimeRemaining": 0,
+  "subdId": "1234567890abcdef",
+  "owner": "b00ce322dca73c49",
+  "hp": 1000
+ }
+]

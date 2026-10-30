@@ -5,6 +5,7 @@ const STRUCTURES_FILE = path.join(__dirname, "../data/structures.json");
 const crypto = require("crypto");
 const { BUILDABLES_BY_ID } = require("../classes/buildableTypes");
 const playerHandler = require("./playerHandler");
+const structureStorage = require('./structureStorage');
 //const {findDistance} = require("../util/distanceCalc");
 const RBush = require('rbush').default;
 const FE = require('../build/Release/FE_engine');
@@ -21,7 +22,7 @@ function saveStructures() {
 }
 function sendInvalidDistance(socket) {
     let buf = Buffer.alloc(3);
-    buf.writeUInt16BE(2,0);
+    buf.writeUInt16BE(3,0);
     buf.writeUInt8(18,2);
     socket.write(buf);
 }
@@ -35,6 +36,7 @@ const formattedItems = structures.map(item => (
         id: item.data.subId
     }));
 tree.load(formattedItems);
+for (const structure of structures) structureStorage.ensure(structure.data.subId, structure.owner);
 console.log(`buildingHandler: Loaded ${tree.all().length} structures in tree`);
 
 function construct(socket, lat, long, typeId, uuid) {
@@ -46,6 +48,7 @@ function construct(socket, lat, long, typeId, uuid) {
         return false;
     }
     if (!placementValidate(lat, long)) {
+        sendInvalidDistance(socket);
         return false;
     }
     // Validate and deduct the player's resources once.
@@ -53,18 +56,23 @@ function construct(socket, lat, long, typeId, uuid) {
         return false;
     }
 
+    const requesterUUID = uuid;
     let ownerId = playerHandler.findPlayerByUUID(uuid);
+    if (!ownerId) return false;
     uuid = ownerId.subId;
     const building = new buildable.class(lat, long, uuid);
 
     addBuilding(building, buildable);
+    resourceHandler.sendResources(socket, requesterUUID);
+    const newStructure = structures[structures.length - 1];
+    if (newStructure) structureStorage.sendEntry(socket, structureStorage.find(newStructure.data.subId));
 
     return true;
 }
 
 function addStructure(structure) {
     structures.push(structure);
-    FE.addStr(structure.data.subId, structure.owner, structure.hp,structure.position.lat, structure.position.lat, structure.position.long, structure.position.long); // subId, owner, hp, lat ab, long cd
+    FE.addStr(structure.data.subId, structure.owner, structure.data.hp, structure.position.lat, structure.position.long, structure.type);
     const formattedItem = {
         minX: structure.position.long,
         minY: structure.position.lat,
@@ -126,7 +134,9 @@ function addBuilding(building, buildable) {
     };
 
     addStructure(structure);
+    structureStorage.ensure(structure.data.subId, structure.owner);
     saveStructures();
+    try { require('./worldSnapshot').broadcast(); } catch (error) { console.error('Snapshot broadcast failed', error); }
 }
 
 
@@ -164,6 +174,7 @@ function placementValidate(lat, long) {
         console.log("Yep. its close.");
     }
     else { console.log("Nah bro");}
+    return !result;
 }
 
 function sendStructures(socket) {
@@ -226,7 +237,7 @@ function sendStructures(socket) {
 }
 
 for (const structure of structures) {
-    FE.addStr(structure.data.subId, structure.owner, structure.data.hp,structure.position.lat, structure.position.lat, structure.position.long, structure.position.long);
+        FE.addStr(structure.data.subId, structure.owner, structure.data.hp, structure.position.lat, structure.position.long, structure.type);
 }
 console.log("\n\n\nEngine started in background. Watching simulation...\n\n\n");
 module.exports = {
@@ -235,7 +246,8 @@ module.exports = {
     saveStructures,
     sendStructures,
     removeStructure,
-    updateStructure
+    updateStructure,
+    getStructures: () => structures
 };
 
 // A structure inventory file will be created separately for structures that do have an inventory.

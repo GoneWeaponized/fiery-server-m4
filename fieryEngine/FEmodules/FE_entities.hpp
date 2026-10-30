@@ -9,18 +9,9 @@ enum structure_type {
     SAM_SITE,
     CIWS,
     ARTILLERY,
-    AIRBASE
+    AIRBASE,
+    MISSILE_SITE
 }; // matches the JS ../../entities/buildables.js
-enum warhead_type {
-    HIGH_EXPLOSIVE,
-    HEAT,
-    THERMOBARIC,
-    KINETIC,
-    INCENDIARY,
-    ELECTROMAGNETIC_PULSE,
-    NUKE,
-    FART
-};
 
 struct player {
     player(std::string ID, motus::Position position)
@@ -34,44 +25,52 @@ struct player {
 };
 class structureItem {
 public:
-    double min[2];
-    double max[2];
+    double min[2]; // lat long
+    double max[2]; // lat long
     std::string subId = "NULL";
     std::string ownerId = "NULL";
     float HP = 100;
     structure_type structure;
+    virtual void onDestroy() { }
 };
-struct missileItem {
 
-    missileItem(std::string owner, warhead_type wh, float payload, float speed,
-        motus::GenericGeoObject missileObject)
-        : owner(std::move(owner))
-        , wh(wh)
-        , payload(payload)
-        , speed(speed)
-        , missileObject(std::move(missileObject))
+// new missile type creation here.
+struct missileEntity {
+
+    missileEntity(short missileType, motus::GenericGeoObject* mslObj,
+        std::string ownerId, bool isBeingIntercepted)
+        : missileType(missileType)
+        , mslObj(mslObj)
+        , ownerId(std::move(ownerId))
+        , isBeingIntercepted(isBeingIntercepted)
     {
     }
-    std::string owner;
-    warhead_type wh;
-    float payload;
-    float speed;
-    motus::GenericGeoObject missileObject;
+    short missileType;
+    motus::GenericGeoObject* mslObj;
+    bool isBeingIntercepted;
+    std::string ownerId;
+    /*std::string SAMthatWillFireAtMe;*/ // evaluated at runtime, not loaded from js.
+    std::vector<std::string>
+        threatens; // no need to pass from or save in persistence, can be
+                   // evaluated at runtime.
+    void tick()
+    {
+        GEO.objectMove(*(this->mslObj));
+    }
 };
-struct interceptorItem {
-
-    interceptorItem(motus::GenericGeoObject interceptorObject, float speed,
-        float range, motus::Position position, motus::Position target)
-        : interceptorObject(std::move(interceptorObject))
-        , speed(speed)
-        , range(range)
-        , position(position)
-        , target(target)
+struct interceptorEntity {
+    interceptorEntity(short interceptorTypeId, std::string ownerId,
+        motus::GenericGeoObject* interceptorObj,
+        std::string targetId)
+        : interceptorTypeId(interceptorTypeId)
+        , ownerId(std::move(ownerId))
+        , interceptorObj(interceptorObj)
+        , targetId(std::move(targetId))
     {
     }
-    motus::GenericGeoObject interceptorObject;
-    float speed;
-    float range;
-    motus::Position position;
-    motus::Position target;
+    short interceptorTypeId;
+    std::string ownerId;
+    motus::GenericGeoObject* interceptorObj;
+    std::string targetId;
+    std::vector<std::string> threatens; // will be used someway.
 };

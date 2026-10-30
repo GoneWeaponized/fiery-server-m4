@@ -4,6 +4,9 @@ const {findPlayerByName, addPlayer} = require("./playerHandler");
 const crypto = require("crypto");
 const { isValidUsername } = require("../util/validation");
 const {makeResEntry} = require("./resourceHandler");
+const worldSnapshot = require('./worldSnapshot');
+const resourceHandler = require('./resourceHandler');
+const structureStorage = require('./structureStorage');
 let errorBuf = Buffer.alloc(3);
 errorBuf.writeUInt16BE(errorBuf.length, 0);
 
@@ -54,6 +57,9 @@ function createPlayer(socket, lat, long, username) {
     tmp.writeUInt8(0, 2); // Flag 0 -> New Login Accepted, here is your UUID.
     tmp.write(uuid, 3,'utf8');
     socket.write(tmp);
+    worldSnapshot.send(socket);
+    resourceHandler.sendResources(socket, uuid);
+    structureStorage.sendAll(socket, subId);
 }
 
 module.exports = { createPlayer }

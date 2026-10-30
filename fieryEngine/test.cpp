@@ -40,7 +40,7 @@ int main()
     // Interceptor B: Starts 50m Due East (bearing 90) at 10 m/s
     motus::GenericGeoObject interceptorB;
     interceptorB.id = "Interceptor_B";
-    interceptorB.startPosition = geo.destination(objectA.startPosition, 90.0, 5000.0 / R);
+    interceptorB.startPosition = geo.destination(objectA.startPosition, 90.0, 500.0 / R);
     interceptorB.position = interceptorB.startPosition;
     interceptorB.speed = 100.0f;
     interceptorB.angularDistanceCovered = 0.0;

@@ -40,6 +40,27 @@ function getPlayers(){
 	return players;
 }
 
+function playerPacket(player) {
+	const nameBuf = Buffer.from(player.username || '', 'utf8');
+	const packetSize = 37 + nameBuf.length;
+	const temp = Buffer.alloc(packetSize);
+	temp.writeUInt16BE(packetSize, 0);
+	temp.writeUInt8(1, 2);
+	temp.writeDoubleBE(Number(player.entity.lat) || 0, 3);
+	temp.writeDoubleBE(Number(player.entity.lng) || 0, 11);
+	temp.write(player.subId || '', 19, 16, 'utf8');
+	temp.writeUInt16BE(nameBuf.length, 35);
+	nameBuf.copy(temp, 37);
+	return temp;
+}
+
+function broadcastPlayerUpdate(uuid) {
+	const player = findPlayerByUUID(uuid);
+	if (!player) return;
+	const packet = playerPacket(player);
+	for (const socket of connectedClients.values()) socket.write(packet);
+}
+
 function addPlayer(player, uuid){
 	players.push(player);
 	savePlayers();
@@ -92,30 +113,7 @@ function getMyData(socket, uuid) {
 }
 function getPlayersClient(socket, tuuid) {
 	for (const player of players) {
-
-		const lat = parseFloat(player.entity.lat);
-		const lng = parseFloat(player.entity.lng);
-
-		const nameBuf = Buffer.from(player.username, 'utf8');
-
-		const isMatch = (player.uuid === tuuid);
-		const idString = isMatch ? tuuid.substring(0, 16) : player.subId;
-		const subIdBuf = Buffer.from(idString, 'utf8');
-
-		const packetSize = 37 + nameBuf.length;
-		const temp = Buffer.alloc(packetSize);
-
-		temp.writeUInt16BE(packetSize, 0); // packet size
-		temp.writeUInt8(1, 2);             // Flag (type)
-		temp.writeDoubleBE(lat, 3);
-		temp.writeDoubleBE(lng, 11);
-
-		temp.write(idString, 19, 16, 'utf8');
-
-		temp.writeUInt16BE(nameBuf.length, 35); // Name Length
-		nameBuf.copy(temp, 37);                 // Name Content
-
-		socket.write(temp);
+		socket.write(playerPacket({ ...player, subId: player.uuid === tuuid ? tuuid.substring(0, 16) : player.subId }));
 	}
 }
 
@@ -213,7 +211,10 @@ function sendAmbientEvent(event) {
 
 module.exports = {
 	getPlayersClient,
+	getPlayers,
+	broadcastPlayerUpdate,
 	connectedClients,
+	mappedClients,
 	updateOldPlayer,
 	listPlayers,
 	findPlayerByName,

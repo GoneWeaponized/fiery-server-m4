@@ -26,6 +26,13 @@ struct GenericGeoObject {
     double bearing = 0;
     float speed = 0;
     std::string id;
+    // methods for a GenericGeoObject
+    virtual void onDestinationReach() { }
+    virtual void onDestroy()
+    {
+        delete this;
+    }
+    GenericGeoObject* getPositionThis();
 };
 
 class GeoOp {
@@ -51,8 +58,7 @@ public:
         double lat2 = to.lat * DEG_TO_RAD;
         double lon2 = to.lon * DEG_TO_RAD;
         return (acos(sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(lon2 - lon1)));
-    } // COMPUTATIONALLY LESS EXPENSIVE
-    // RETURNS RAD NOT THE REAL DISTANCE!
+    }
 
     Position destination(const Position& start, double bearing,
         double angularDistance)
@@ -241,4 +247,9 @@ public:
 };
 } // namespace motus
 inline motus::GeoOp GEO;
+inline motus::GenericGeoObject* motus::GenericGeoObject::getPositionThis()
+{
+    this->position = GEO.getPosition(*this);
+    return this;
+}
 #endif // COORD_OPS_HPP

@@ -1,6 +1,9 @@
 const { Buffer } = require('node:buffer');
 const registration = require('../registration');
 const playerHandler = require('../playerHandler');
+const worldSnapshot = require('../worldSnapshot');
+const resourceHandler = require('../resourceHandler');
+const structureStorage = require('../structureStorage');
 
 
 
@@ -41,6 +44,14 @@ function updateLoc(socket, pakket) {
     playerHandler.registerSocket(uuid, socket);
 
     playerHandler.updateOldPlayer(lat, long, uuid);
-    playerHandler.getPlayersClient(socket, uuid); // Hey rui can you add some loop that sends this typa data when a guy updates location once. Sends until player disonnects
+    if (playerHandler.findPlayerByUUID(uuid)) {
+        if (!worldSnapshot.initializedSockets.has(socket)) {
+            worldSnapshot.send(socket);
+            resourceHandler.sendResources(socket, uuid);
+            const player = playerHandler.findPlayerByUUID(uuid);
+            structureStorage.sendAll(socket, player && player.subId);
+        }
+        else playerHandler.broadcastPlayerUpdate(uuid);
+    }
 }
 module.exports = {makePlayerEntry, updateLoc};

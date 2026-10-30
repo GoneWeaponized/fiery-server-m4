@@ -2,28 +2,25 @@
 
 #include "FE_core.hpp"
 #include "FE_entities.hpp"
+#include "entities/FE_missile.hpp"
 // fiery engine module - causation is for triggering geo events
 namespace FE {
-class Causation {
-    bool checkForThreat(missileItem* msl)
+namespace causation {
+    inline bool checkForThreat(missileEntity& msl)
     {
-        double lat = msl->missileObject.targetPosition.lat;
-        double lon = msl->missileObject.targetPosition.lon;
-        double radius = msl->payload;
-        bool isThreat = FE::core::isWithinBB(motus::Position { lat, lon }, radius);
-        if (isThreat) {
-            std::vector<structureItem*> strs = FE::core::getAllStructuresAt(msl->missileObject.targetPosition, msl->payload);
-            for (auto& it : strs) {
-                playerMap.find(it->ownerId)->second->threats.push_back(msl->missileObject.id);
-            }
+        double lat = msl.mslObj->targetPosition.lat;
+        double lon = msl.mslObj->targetPosition.lon;
+        double rad = missileTypes.find(msl.missileType)->second->blastRaduis;
+        bool doesThreaten = FE::core::isWithinBB(motus::Position { lat, lon }, rad);
+        if (doesThreaten) {
+            msl.threatens = FE::core::getAllStructuresAt(motus::Position { lat, lon }, rad);
         }
-        return isThreat;
+        return doesThreaten;
     }
-    inline structureItem* setClosest(missileItem* msl)
+    inline structureItem* setClosest(missileEntity* msl)
     {
-        structureItem* str = FE::core::getStructureAt(msl->missileObject.targetPosition, R * (GEO.angularDistanceTo(GEO.getPosition(msl->missileObject), msl->missileObject.targetPosition)));
+        structureItem* str = FE::core::getStructureAt(msl->mslObj->targetPosition, R * (GEO.angularDistanceTo(GEO.getPosition(*(msl->mslObj)), msl->mslObj->targetPosition)));
         return str;
     }
-};
-inline Causation causation;
+}
 }
