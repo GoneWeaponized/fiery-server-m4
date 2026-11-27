@@ -4,7 +4,8 @@ const {
     SAMsite,
     CIWS,
     Artillery,
-    Airbase
+    Airbase,
+    MissileSite
 } = require('../entities/buildables');
 
 
@@ -52,6 +53,12 @@ const BUILDABLES = {
         cost: 100000,
         class: Airbase
     },
+    MISSILESITE: {
+        typeId: 6,
+        name: "missile site",
+        cost: 5000,
+        class: MissileSite
+    }
 };
 
 const BUILDABLES_BY_ID = {};

@@ -12,7 +12,11 @@ using SamTree = RTree<structureItem*, double, 2, double, MAX_NODES>;
 // Secondary index containing only SAMs owned by each player.
 std::unordered_map<std::string, std::unique_ptr<SamTree>> samTreesByOwner;
 RTree<player*, double, 2> playerTree;
-RTree<missileEntity*, double, 2> missileTree;
+
+auto FE::core::getRtree()
+{
+    return &(samTreesByOwner);
+}
 
 void FE::core::insertStructure(double a, double b, float hp,
     std::string id, std::string own, int type)
@@ -53,9 +57,11 @@ void FE::core::addPlayer(std::string ID, motus::Position Position)
 {
     player* newPlayer = new player(ID, Position);
     playerMap[ID] = newPlayer;
-    double* min = new double_t[2] { Position.lat, Position.lat };
-    double* max = new double_t[2] { Position.lon, Position.lon };
+    double* min = new double_t[2] { Position.lat, Position.lon };
+    double* max = new double_t[2] { Position.lat, Position.lon };
     playerTree.Insert(min, max, newPlayer);
+    delete[] min;
+    delete[] max;
 }
 
 bool FE::core::searchAndGo(structureItem* val) { return true; }
@@ -77,11 +83,9 @@ bool FE::core::isWithinBB(motus::Position pos)
     temp->max[0] = pos.lat;
     temp->min[1] = pos.lon;
     temp->max[1] = pos.lon;
-    if (structuresTree.Search(temp->min, temp->max, FE::core::searchAndStop) > 0) {
-        delete temp;
-        return true;
-    }
-    return false;
+    bool found = structuresTree.Search(temp->min, temp->max, FE::core::searchAndStop) > 0;
+    delete temp;
+    return found;
 }
 missileEntity* FE::core::isMissileWithinBB(motus::Position pos, double distance)
 {
@@ -98,9 +102,9 @@ missileEntity* FE::core::isMissileWithinBB(motus::Position pos, double distance)
         pos.lat + latRadius,
         pos.lon + lonRadius
     };
-    missileEntity* foundMissile;
+    missileEntity* foundMissile = nullptr;
 
-    missileTree.Search(min, max, [&pos, &foundMissile, distance](missileEntity* msl) -> bool {
+    missilesTree.Search(min, max, [&pos, &foundMissile, distance](missileEntity* msl) -> bool {
         double actualDistance = R * GEO.angularDistanceTo(pos, msl->mslObj->position);
         if (actualDistance <= distance) {
             foundMissile = msl;
@@ -160,7 +164,7 @@ structureItem* FE::core::getStructureAt(motus::Position pos, double distance)
         pos.lon + lonRadius
     };
 
-    structureItem* foundStructure;
+    structureItem* foundStructure = nullptr;
 
     structuresTree.Search(
         min, max,
@@ -258,13 +262,16 @@ bool FE::core::tryNearestSAMs(
 
 float FE::core::dmgVal(warhead_type wh, float distance, float payloadSize)
 {
+    if (distance <= 0.0f) {
+        return payloadSize; // ground zero: full payload damage
+    }
     switch (int(wh)) {
     case HIGH_EXPLOSIVE:
         return payloadSize;
     case HEAT:
-        return ((payloadSize * 0.8) / distance) * 0.4;
+        return ((payloadSize * 0.8f) / distance) * 0.4f;
     default:
-        return 1000.0;
+        return 1000.0f;
     }
 }
 
@@ -273,7 +280,11 @@ void FE::core::damageEvent(
     short ID)
 {
 
-    float blastRadiusMeters = missileTypes[ID]->blastRaduis;
+    auto mslIt = missileTypes.find(ID);
+    if (mslIt == missileTypes.end()) {
+        return;
+    }
+    float blastRadiusMeters = mslIt->second->blastRaduis;
     if (blastRadiusMeters <= 0.0f) {
         return;
     }
@@ -306,10 +317,11 @@ void FE::core::damageEvent(
               << pos.lat << ", " << pos.lon
               << "\nBlast radius: " << blastRadiusMeters << " m\n";
 
+    std::vector<structureItem*> destroyed;
     int candidates = structuresTree.Search(
         min,
         max,
-        [&pos, blastRadiusMeters, ID](structureItem* val) {
+        [&pos, blastRadiusMeters, &mslIt, &destroyed](structureItem* val) {
             double structureLat = (val->min[0] + val->max[0]) / 2.0;
             double structureLon = (val->min[1] + val->max[1]) / 2.0;
             double d = motus::GeoOp::distance(
@@ -324,9 +336,9 @@ void FE::core::damageEvent(
                 return true;
             }
             float damage = FE::core::dmgVal(
-                missileTypes[ID]->warhead,
+                mslIt->second->warhead,
                 static_cast<float>(d),
-                missileTypes[ID]->payload);
+                mslIt->second->payload);
 
             val->HP = std::max(0.0f, val->HP - damage);
 
@@ -335,12 +347,27 @@ void FE::core::damageEvent(
                       << "\nRemaining HP: " << val->HP
                       << '\n';
             if (val->HP <= 0) {
-                structuresTree.Remove(val);
-                delete mapStructures.at(val->subId);
-                mapStructures.erase(val->subId);
+                destroyed.push_back(val);
             }
             return true;
         });
+
+    // Remove destroyed structures after the search completes. Mutating the
+    // RTree from inside its own Search callback is undefined behavior.
+    for (structureItem* val : destroyed) {
+        structuresTree.Remove(val->min, val->max, val);
+        auto sit = mapStructures.find(val->subId);
+        if (sit != mapStructures.end()) {
+            if (sit->second->structure == SAM_SITE) {
+                auto oit = samTreesByOwner.find(sit->second->ownerId);
+                if (oit != samTreesByOwner.end() && oit->second) {
+                    oit->second->Remove(val->min, val->max, val);
+                }
+            }
+            delete sit->second;
+            mapStructures.erase(sit);
+        }
+    }
 
     std::cout << "R-tree candidates found: " << candidates << '\n';
 }

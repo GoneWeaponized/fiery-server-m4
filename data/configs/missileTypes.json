@@ -7,6 +7,16 @@
     "warhead": 2,
     "blastRadius": 300,
     "speed": 3087,
-    "cost": 400
+    "cost": 1400
+  },
+  {
+    "ID": 1,
+    "name": "3M54",
+    "range": 5000,
+    "payload": 500,
+    "warhead": 0,
+    "blastRadius": 300,
+    "speed": 987.84,
+    "cost": 800
   }
 ]

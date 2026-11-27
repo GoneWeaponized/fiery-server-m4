@@ -21,6 +21,13 @@
 
 namespace FE {
 namespace interceptorInterface {
+    // inline short findBestInterceptor(missile& target, short ID)
+    // {
+    //     if (interceptorTypes.at(ID)->speed > target.speed) {
+    //         return ID;
+    //     } else
+    //         return -1;
+    // }
     inline void launchInterceptor(motus::GenericGeoObject& target, short interceptorTypeId, motus::Position launchPosition, bool isFollowing = false, std::string owner = "NULL")
     {
         motus::GenericGeoObject* interceptorObj = new motus::GenericGeoObject;
@@ -28,6 +35,7 @@ namespace interceptorInterface {
         interceptorObj->id = generate_random_string(16);
         interceptorObj->speed = interceptorTypes.at(interceptorTypeId)->speed;
         interceptorObj->startPosition = launchPosition;
+        interceptorObj->position = launchPosition;
         motus::Position interceptionPoint = GEO.getInterceptPosition(target, *interceptorObj);
         interceptorObj->targetPosition = interceptionPoint;
         interceptorObj->bearing = GEO.bearingTo(launchPosition, interceptionPoint);
@@ -46,6 +54,7 @@ namespace interceptorInterface {
         interceptor->id = generate_random_string(16);
         interceptor->speed = interceptorTypes.at(interceptorTypeId)->speed;
         interceptor->startPosition = SAMLocation;
+        interceptor->position = SAMLocation;
         if (GEO.getInterceptPosition(*msl.mslObj, *interceptor).lat == SAMLocation.lat && GEO.getInterceptPosition(*msl.mslObj, *interceptor).lon == SAMLocation.lon) {
             delete interceptor;
             return false;

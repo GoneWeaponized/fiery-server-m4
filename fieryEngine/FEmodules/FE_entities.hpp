@@ -49,6 +49,7 @@ struct missileEntity {
     motus::GenericGeoObject* mslObj;
     bool isBeingIntercepted;
     std::string ownerId;
+    std::vector<std::string> inboundInterceptors;
     /*std::string SAMthatWillFireAtMe;*/ // evaluated at runtime, not loaded from js.
     std::vector<std::string>
         threatens; // no need to pass from or save in persistence, can be
@@ -57,6 +58,7 @@ struct missileEntity {
     {
         GEO.objectMove(*(this->mslObj));
     }
+    // ~missileEntity() { delete mslObj; }
 };
 struct interceptorEntity {
     interceptorEntity(short interceptorTypeId, std::string ownerId,
@@ -71,6 +73,11 @@ struct interceptorEntity {
     short interceptorTypeId;
     std::string ownerId;
     motus::GenericGeoObject* interceptorObj;
-    std::string targetId;
-    std::vector<std::string> threatens; // will be used someway.
+    std::string targetId; // will be storing what does it intercept.
+    std::vector<std::string> threatens;
+    void tick()
+    {
+        GEO.objectMove(*(this->interceptorObj));
+    }
+    ~interceptorEntity() { delete interceptorObj; }
 };

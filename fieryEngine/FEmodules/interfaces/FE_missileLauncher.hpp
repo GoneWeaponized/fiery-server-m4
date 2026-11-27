@@ -2,6 +2,7 @@
 
 #include "../../GeoOp.hpp"
 #include "../../lib/FE_util.hpp"
+#include "../FE_causation.hpp"
 #include "../FE_core.hpp"
 #include "../FE_entities.hpp"
 #include "../entities/FE_missile.hpp"
@@ -28,7 +29,11 @@ namespace FE {
 namespace missileInterface {
     inline bool launchMissile(short mslTypeId, motus::Position launchPos, motus::Position targetPos, std::string owner)
     {
-        if ((R * (GEO.angularDistanceTo(launchPos, targetPos)) / 1000) > missileTypes.find(mslTypeId)->second->range) {
+        auto mslIt = missileTypes.find(mslTypeId);
+        if (mslIt == missileTypes.end()) {
+            return false;
+        }
+        if ((R * (GEO.angularDistanceTo(launchPos, targetPos)) / 1000) > mslIt->second->range) {
             return false;
         }
         motus::GenericGeoObject* mslObj = new motus::GenericGeoObject;
@@ -37,14 +42,17 @@ namespace missileInterface {
         mslObj->position = launchPos;
         mslObj->angularDistanceCovered = 0.0;
         mslObj->totalAngularDistance = GEO.angularDistanceTo(launchPos, targetPos);
-        mslObj->speed = missileTypes[mslTypeId]->speed;
+        mslObj->speed = mslIt->second->speed;
         mslObj->bearing = GEO.bearingTo(launchPos, targetPos);
         mslObj->id = generate_random_string(16);
         missileEntity* msl = new missileEntity(mslTypeId, mslObj, owner, false);
+        FE::causation::checkForThreat(*msl);
         trueMissileMap.insert({ mslObj->id, msl });
         double* min = new double[2] { mslObj->getPositionThis()->position.lat, mslObj->getPositionThis()->position.lon };
         double* max = new double[2] { mslObj->getPositionThis()->position.lat, mslObj->getPositionThis()->position.lon };
         missilesTree.Insert(min, max, msl);
+        delete[] min;
+        delete[] max;
         return true;
     }
 }

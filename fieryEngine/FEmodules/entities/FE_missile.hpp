@@ -60,6 +60,7 @@ inline void defineMslType(short ID, int range, float payload, int warhead, float
 }
 inline void defineInterceptorType(short ID, int range, warhead_type warhead, float speed)
 {
+
     interceptor* interceptorType = new interceptor(ID, range, warhead, speed);
     interceptorTypes.insert({ ID, interceptorType });
 }

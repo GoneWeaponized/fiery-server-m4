@@ -163,6 +163,7 @@ function addBuilding(building, buildable) {
 //         return true;
 //     }
 // }
+
 function updateStructure(SubId, HP) {
     const str = structures.find(it => it.data.subId === SubId);
     str.data.hp = HP;
@@ -238,6 +239,10 @@ function sendStructures(socket) {
 
 for (const structure of structures) {
         FE.addStr(structure.data.subId, structure.owner, structure.data.hp, structure.position.lat, structure.position.long, structure.type);
+}
+
+function sendStructuresData() {
+
 }
 console.log("\n\n\nEngine started in background. Watching simulation...\n\n\n");
 module.exports = {

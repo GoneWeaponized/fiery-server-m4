@@ -111,6 +111,7 @@ Napi::Boolean removeMissile(const Napi::CallbackInfo& info)
 Napi::Boolean getDistanceFromStructure(const Napi::CallbackInfo& info) // takes Position p and searches in the RTree for a structure then checks for the distance between location and structure
 {
     Napi::Env env = info.Env();
+    std::lock_guard<std::mutex> lock(geoObjMutex);
     motus::Position p = { info[0].As<Napi::Number>(), info[1].As<Napi::Number>() };
     return Napi::Boolean::New(env, FE::core::isWithinBB(p, info[2].As<Napi::Number>()));
 }
@@ -124,6 +125,7 @@ Napi::Boolean addStuctureCpp(const Napi::CallbackInfo& inf)
     Napi::Number a = inf[3].As<Napi::Number>();
     Napi::Number b = inf[4].As<Napi::Number>();
     Napi::Number type = inf[5].As<Napi::Number>();
+    std::lock_guard<std::mutex> lock(geoObjMutex);
     try {
         FE::core::insertStructure(a, b, hp, id, own, type);
     } catch (int e) {

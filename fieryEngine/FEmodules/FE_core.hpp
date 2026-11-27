@@ -20,6 +20,7 @@ inline RTree<missileEntity*, double, 2, double, MAX_NODES> missilesTree;
 
 namespace FE {
 namespace core {
+    auto getRtree();
     float dmgVal(warhead_type wh, float distance, float payloadSize);
     void addMsl(warhead_type warhead, float payloadSize, float mslSpeed, float blastRadius,
         motus::GenericGeoObject mslObj, std::string own);
